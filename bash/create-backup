@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 
-borg create                                     \
-    --list                                      \
-    --compression lz4                           \
-    --exclude-caches                            \
-    --exclude $HOME/.local                      \
-    --exclude $HOME/.var                        \
-    --exclude $HOME/.rustup                     \
-    --exclude $HOME/.cache                      \
-    --exclude $HOME/.wine                       \
-    --exclude $HOME/.mozilla                    \
-    --exclude $HOME/.cargo                      \
-    --exclude $HOME/Torrents                    \
-    --exclude $HOME/Games/PS2/games             \
-    --exclude $HOME/Games/Lutris/MagiPacks      \
-    --exclude $HOME/Games/Lutris/Installs       \
+borg create                                                \
+    --list                                                 \
+    --compression lz4                                      \
+    --exclude-caches                                       \
+    --exclude $HOME/.local                                 \
+    --exclude $HOME/.cache                                 \
+    --exclude $HOME/.var                                   \
+    --exclude $HOME/.mozilla                               \
+    --exclude $HOME/.rustup                                \
+    --exclude $HOME/.npm                                   \
+    --exclude $HOME/.wine                                  \
+    --exclude $HOME/.opencode                              \
+    --exclude $HOME/.cargo                                 \
+    --exclude $HOME/.vscode-oss                            \
+    --exclude $HOME/.bun                                   \
+    --exclude $HOME/Torrents                               \
+    --exclude $HOME/builds                                 \
+    --exclude $HOME/Games/PS2/games                        \
+    --exclude $HOME/Games/Lutris/MagiPacks                 \
+    --exclude $HOME/Games/Lutris/Installs                  \
     /run/media/vik/backup/backup-arch::{hostname}-{now}    \
     $HOME
