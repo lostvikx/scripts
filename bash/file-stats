@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+    echo "Usage: $0 files..."
+    echo "Example: $0 *.mkv"
+    exit 1
+fi
+
+sizes=()
+
+# Collect file sizes in bytes
+for file in "$@"; do
+    if [[ -f "$file" ]]; then
+        size=$(stat -c '%s' "$file")
+        sizes+=("$size")
+    else
+        echo "Skipping non-file: $file" >&2
+    fi
+done
+
+count=${#sizes[@]}
+
+if [[ $count -eq 0 ]]; then
+    echo "No valid files provided."
+    exit 1
+fi
+
+# Sort sizes
+IFS=$'\n' sorted=($(printf '%s\n' "${sizes[@]}" | sort -n))
+unset IFS
+
+min=${sorted[0]}
+max=${sorted[-1]}
+range=$((max - min))
+
+# Mean
+sum=0
+for s in "${sorted[@]}"; do
+    ((sum += s))
+done
+
+mean=$(awk -v s="$sum" -v n="$count" 'BEGIN { printf "%.2f", s/n }')
+
+# Median
+if (( count % 2 == 1 )); then
+    median=${sorted[$((count / 2))]}
+else
+    a=${sorted[$((count / 2 - 1))]}
+    b=${sorted[$((count / 2))]}
+    median=$(awk -v a="$a" -v b="$b" 'BEGIN { printf "%.2f", (a+b)/2 }')
+fi
+
+# Mode
+mode=$(
+    printf '%s\n' "${sorted[@]}" |
+    uniq -c |
+    sort -k1,1nr -k2,2n |
+    awk 'NR==1 { print $2 }'
+)
+
+# Standard deviation (population)
+stddev=$(
+    printf '%s\n' "${sorted[@]}" |
+    awk -v mean="$mean" '
+    {
+        sum += ($1 - mean)^2
+        n++
+    }
+    END {
+        if (n > 0)
+            printf "%.2f", sqrt(sum / n)
+    }'
+)
+
+# Human-readable formatter
+human() {
+    numfmt --to=iec-i --suffix=B "$1"
+}
+
+echo "Files analyzed : $count"
+echo
+
+echo "Mean           : $(human "$(printf "%.0f" "$mean")") ($mean bytes)"
+echo "Median         : $(human "$(printf "%.0f" "$median")") ($median bytes)"
+echo "Min            : $(human "$min") ($min bytes)"
+echo "Max            : $(human "$max") ($max bytes)"
+echo "Std Deviation  : $(human "$(printf "%.0f" "$stddev")") ($stddev bytes)"

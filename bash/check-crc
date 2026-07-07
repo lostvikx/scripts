@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+
+# check-crc32.sh
+#
+# Checks CRC32 hashes stored at the end of filenames.
+#
+# Supported formats:
+#   Naruto - 001 [5E35C32D].mkv
+#   Naruto - S01E001 [5E35C32D].mkv
+#
+# Usage:
+#   ./check-crc32.sh file1.mkv file2.mkv
+#   ./check-crc32.sh *.mkv
+
+set -u
+
+# Check: rhash on system
+if ! command -v rhash >/dev/null 2>&1; then
+    echo "Error: rhash is not installed."
+    echo
+    echo "Install it using:"
+    echo "    sudo pacman -S rhash"
+    exit 1
+fi
+
+for file in "$@"; do
+    if [[ ! -f "$file" ]]; then
+        echo "[SKIP] Not a file: $file"
+        continue
+    fi
+
+    filename="$(basename "$file")"
+
+    # Extract CRC32 from filename
+    if [[ "$filename" =~ \[([A-Fa-f0-9]{8})\]\.[^.]+$ ]]; then
+        expected_crc="${BASH_REMATCH[1]}"
+        expected_crc="${expected_crc^^}" # Uppercase
+    else
+        echo "[NO CRC] $filename"
+        continue
+    fi
+
+    # Calculate actual CRC32
+    actual_crc="$(rhash --simple --crc32 "$file" 2>/dev/null | awk '{print toupper($1)}')"
+
+    if [[ -z "$actual_crc" ]]; then
+        echo "[ERROR] Failed to hash: $filename"
+        continue
+    fi
+
+    # Compare
+    if [[ "$expected_crc" == "$actual_crc" ]]; then
+        echo "[OK] $filename"
+    else
+        echo "[FAIL] $filename"
+        echo "       Expected: $expected_crc"
+        echo "       Actual:   $actual_crc"
+    fi
+done
