@@ -3,10 +3,61 @@
 CALIBRE="$HOME/Applications/calibre/calibre"
 LOGFILE="$HOME/.local/state/calibre.log"
 
+usage() {
+    cat <<EOF
+Usage: $(basename "$0") [OPTION] [CALIBRE_ARGUMENTS...]
+
+Launch Calibre or perform maintenance tasks.
+
+Options:
+  -u, --update    Update Calibre using the official installer
+  -h, --help      Show this help message and exit
+
+Any arguments after the options are passed directly to Calibre.
+
+Examples:
+  $(basename "$0")
+  $(basename "$0") --update
+EOF
+}
+
+update_calibre() {
+    echo "Updating Calibre..."
+
+    wget -nv -O- https://download.calibre-ebook.com/linux-installer.sh |
+        sh /dev/stdin install_dir="$HOME/Applications" isolated=y
+
+    local status=$?
+
+    if [[ $status -eq 0 ]]; then
+        echo "Calibre updated successfully."
+    else
+        echo "Failed to update Calibre." >&2
+    fi
+
+    exit "$status"
+}
+
+case "${1:-}" in
+    -u|--update)
+        update_calibre
+        ;;
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    -*)
+        echo "Error: Unknown option: $1" >&2
+        echo >&2
+        usage >&2
+        exit 1
+        ;;
+esac
+
 if [[ -x "$CALIBRE" ]]; then
-    exec "$CALIBRE" "$@" > "$LOGFILE" 2>&1 &
+    exec "$CALIBRE" "$@" >"$LOGFILE" 2>&1 &
 else
-    echo "Error: Calibre not found or not executable at:"
+    echo "Error: Calibre not found or not executable at:" >&2
     echo "  $CALIBRE" >&2
     exit 1
 fi
