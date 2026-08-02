@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+DIR="$HOME/Pictures/Screenshots"
+mkdir -p "$DIR"
+
+FILE="$DIR/$(date +%Y-%m-%d_%H-%M-%S).png"
+
+case "${1:-area}" in
+    area)
+        grim -g "$(slurp)" "$FILE"
+        ;;
+    full)
+        grim "$FILE"
+        ;;
+    copy)
+        grim -g "$(slurp)" - | wl-copy
+        notify-send "Screenshot copied to clipboard"
+        exit 0
+        ;;
+    save-copy)
+        grim -g "$(slurp)" "$FILE"
+        wl-copy < "$FILE"
+        ;;
+    *)
+        echo "Usage: $0 {area|full|copy|save-copy}"
+        exit 1
+        ;;
+esac
+
+#notify-send "Screenshot saved" "$FILE"
+notify-send "Screenshot Captured" "Saved to ~/Pictures/Screenshots"
