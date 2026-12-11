@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# update-cli-tools
+#
+# Update CLI tools that were installed by their own install scripts
+# (and therefore are not updated by `pacman -Syu`).
+#
+# Usage:
+#   update-cli-tools             Update all tools
+#   update-cli-tools uv bun      Update only the named tools
+#   update-cli-tools --check     Show current versions / pending updates, change nothing
+#   update-cli-tools --help
+
+set -u
+
+# Canonical order matters: uv before uv tools, rustup before cargo crates.
+ALL_TOOLS=(browse uv uv-tools bun rustup cargo pi cua-driver)
+
+CHECK=0
+REQUESTED=()
+
+usage() {
+    cat <<'EOF'
+Usage: update-cli-tools [--check] [tool ...]
+
+Update tools installed outside pacman (browse, uv, bun, rustup,
+cargo crates, pi, cua-driver) using each tool's own updater.
+
+Options:
+  --check     Report versions / pending updates without changing anything
+  -h, --help  Show this help
+
+Tools (default: all):
+  browse uv uv-tools bun rustup cargo pi cua-driver
+EOF
+}
+
+# --- helpers ---------------------------------------------------------------
+
+have() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+# The binary whose presence a tool needs in order to run.
+required_cmd() {
+    case "$1" in
+        uv-tools) echo uv ;;
+        *) echo "$1" ;;
+    esac
+}
+
+version_of() {
+    case "$1" in
+        browse) browse version 2>/dev/null | head -n 1 ;;
+        uv) uv --version 2>/dev/null | awk '{print $2}' ;;
+        uv-tools)
+            uv tool list 2>/dev/null | grep -v '^-' | tr '\n' ';' | sed 's/;*$//'
+            ;;
+        bun) bun --version 2>/dev/null ;;
+        rustup)
+            printf 'rustup %s, rustc %s' \
+                "$(rustup --version 2>/dev/null | head -n 1 | awk '{print $2}')" \
+                "$(rustc --version 2>/dev/null | awk '{print $2}')"
+            ;;
+        cargo)
+            cargo install --list 2>/dev/null | grep -v '^[[:space:]]' | tr '\n' ' ' | sed 's/://g; s/  */ /g; s/ *$//'
+            ;;
+        pi) pi --version 2>/dev/null | head -n 1 ;;
+        cua-driver) cua-driver --version 2>/dev/null | awk '{print $2}' ;;
+    esac
+}
+
+print_header() {
+    echo
+    echo "=== $1 ==="
+}
+
+# --- check mode (change nothing) -------------------------------------------
+
+check_tool() {
+    local tool="$1"
+    print_header "$tool (current: $(version_of "$tool"))"
+    case "$tool" in
+        browse) browse update --check ;;
+        uv) uv self update --dry-run ;;
+        uv-tools) uv tool list ;;
+        bun) ;;        # no dry-run exists; version shown in header
+        rustup) rustup check ;;
+        cargo) cargo install --list ;;
+        pi) ;;         # no dry-run exists; version shown in header
+        cua-driver) cua-driver check-update ;;
+    esac
+}
+
+# --- update mode -----------------------------------------------------------
+
+update_browse() { browse update; }
+update_uv() { uv self update; }
+
+update_uv_tools() {
+    if [ -z "$(uv tool list 2>/dev/null | grep -v '^-')" ]; then
+        echo "No uv tools installed; nothing to do."
+        return 0
+    fi
+    uv tool upgrade --all
+}
+
+update_bun() { bun upgrade; }
+
+update_rustup() {
+    rustup self update || return 1
+    rustup update
+}
+
+update_cargo() {
+    local list crate status=0
+    list="$(cargo install --list 2>/dev/null)"
+    if [ -z "$list" ]; then
+        echo "No cargo-installed crates; nothing to do."
+        return 0
+    fi
+    while IFS= read -r line; do
+        # Crate lines look like "lutgen-cli v1.0.1:"; binaries are indented.
+        case "$line" in
+            ''|[[:space:]]*) continue ;;   # blank or indented (binary) lines
+            *'('*)                          # git/path-sourced crate: update manually
+                echo "--- Skipping non-crates.io crate: $line"
+                continue
+                ;;
+        esac
+        crate="${line%%[[:space:]]*}"
+        crate="${crate%:}"
+        [ -n "$crate" ] || continue
+        echo "--- cargo install --force $crate"
+        cargo install --force "$crate" || status=1
+    done <<<"$list"
+    return "$status"
+}
+
+update_pi() { pi update --all --no-approve; }
+update_cua_driver() { cua-driver update --apply; }
+
+run_update() {
+    case "$1" in
+        browse) update_browse ;;
+        uv) update_uv ;;
+        uv-tools) update_uv_tools ;;
+        bun) update_bun ;;
+        rustup) update_rustup ;;
+        cargo) update_cargo ;;
+        pi) update_pi ;;
+        cua-driver) update_cua_driver ;;
+    esac
+}
+
+# --- argument parsing ------------------------------------------------------
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --check) CHECK=1 ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        --) ;;
+        -*)
+            echo "Unknown option: $1" >&2
+            exit 2
+            ;;
+        *) REQUESTED+=("$1") ;;
+    esac
+    shift
+done
+
+SELECTED=()
+if [ "${#REQUESTED[@]}" -eq 0 ]; then
+    SELECTED=("${ALL_TOOLS[@]}")
+else
+    for tool in "${REQUESTED[@]}"; do
+        valid=0
+        for known in "${ALL_TOOLS[@]}"; do
+            [ "$known" = "$tool" ] && valid=1 && break
+        done
+        if [ "$valid" -ne 1 ]; then
+            echo "Unknown tool: $tool" >&2
+            echo "Known tools: ${ALL_TOOLS[*]}" >&2
+            exit 2
+        fi
+    done
+    # Keep canonical order regardless of the order they were named in,
+    # and run each tool only once even if named repeatedly.
+    for known in "${ALL_TOOLS[@]}"; do
+        for tool in "${REQUESTED[@]}"; do
+            if [ "$known" = "$tool" ]; then
+                SELECTED+=("$known")
+                break
+            fi
+        done
+    done
+fi
+
+# --- main ------------------------------------------------------------------
+
+if [ "$CHECK" -eq 1 ]; then
+    for tool in "${SELECTED[@]}"; do
+        if ! have "$(required_cmd "$tool")"; then
+            print_header "$tool"
+            echo "[SKIP] $(required_cmd "$tool") not found"
+            continue
+        fi
+        check_tool "$tool"
+    done
+    exit 0
+fi
+
+declare -A BEFORE AFTER RESULT
+failures=0
+
+for tool in "${SELECTED[@]}"; do
+    if ! have "$(required_cmd "$tool")"; then
+        echo
+        echo "[SKIP] $tool: $(required_cmd "$tool") not found"
+        BEFORE["$tool"]="-"
+        AFTER["$tool"]="-"
+        RESULT["$tool"]="SKIPPED"
+        continue
+    fi
+
+    BEFORE["$tool"]="$(version_of "$tool")"
+    print_header "$tool (currently: ${BEFORE["$tool"]})"
+    if run_update "$tool"; then
+        RESULT["$tool"]="OK"
+    else
+        RESULT["$tool"]="FAILED"
+        failures=$((failures + 1))
+    fi
+    AFTER["$tool"]="$(version_of "$tool")"
+    echo "--- $tool: ${BEFORE["$tool"]} -> ${AFTER["$tool"]} [${RESULT["$tool"]}]"
+done
+
+echo
+echo "=== Summary ==="
+for tool in "${SELECTED[@]}"; do
+    printf '%-12s %-32s -> %-32s %s\n' \
+        "$tool" "${BEFORE[$tool]}" "${AFTER[$tool]}" "${RESULT[$tool]}"
+done
+
+if [ "$failures" -gt 0 ]; then
+    echo
+    echo "$failures tool(s) failed to update."
+    exit 1
+fi

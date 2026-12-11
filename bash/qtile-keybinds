@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+
+# Print header first so it doesn't get sorted with the data
+printf "%-15s %-22s %s\n" "Mod" "KeySym" "Desc"
+echo "--------------------------------------------------------------------------------"
+
+# Extract data, filter out empty rows, sort, and display
+echo -e "$(qtile cmd-obj -o cmd -f display_kb)" | 
+  tr '\302\240' ' ' | 
+  perl -ne '
+    next if $. <= 2 || /^\s*"?\s*$/;
+
+    my $keysym = substr($_, 9, 23)  // "";
+    my $mod    = substr($_, 32, 15) // "";
+    my $desc   = substr($_, 141)    // "";
+
+    for ($keysym, $mod, $desc) { s/^\s+|\s+$//g }
+    $mod = "none" if $mod eq "";
+
+    printf "%-15s %-22s %s\n", $mod, $keysym, $desc;
+  ' | sort -k1,1 -k2,2
