@@ -1,1 +1,5 @@
 .env
+__pycache__/
+*.pyc
+native-*.txt
+foreign-*.txt

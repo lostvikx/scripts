@@ -1,9 +1,23 @@
 #!/usr/bin/env bash
 
-mkdir -p ~/.local/bin
-mkdir -p ~/.local/opt
+# Install the scripts with GNU Stow:
+#   home/  -> ~                 (dotfiles, e.g. ~/.env if present)
+#   bash/  -> ~/.local/bin
+#   python/ -> ~/.local/bin
+# Uses --restow so renamed/deleted scripts clean up their old links.
+# Run it from anywhere; it cds to its own directory first.
 
-stow -t ~ home
-stow -t ~/.local/bin bash
-stow -t ~/.local/bin python
-stow -t ~/.local/opt programs
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+if ! command -v stow >/dev/null 2>&1; then
+    echo "Error: 'stow' is not installed." >&2
+    echo "Install it with your package manager, e.g.: sudo pacman -S stow" >&2
+    exit 1
+fi
+
+mkdir -p ~/.local/bin
+
+stow -R -t ~ home
+stow -R -t ~/.local/bin bash python

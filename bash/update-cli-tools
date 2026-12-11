@@ -97,7 +97,7 @@ update_browse() { browse update; }
 update_uv() { uv self update; }
 
 update_uv_tools() {
-    if [ -z "$(uv tool list 2>/dev/null | grep -v '^-')" ]; then
+    if ! uv tool list 2>/dev/null | grep -v '^-' | grep -q .; then
         echo "No uv tools installed; nothing to do."
         return 0
     fi
