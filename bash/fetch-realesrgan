@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+
+# fetch-realesrgan [--force]
+#
+# Download the pinned upstream Real-ESRGAN ncnn-vulkan prebuilt
+# (binary + models, no longer stored in this repo) into
+# ~/.local/opt/realesrgan, verifying SHA256 hashes of the binary and
+# the two models that image-upscaler uses against the copies this
+# repo used to vendor.
+#
+# Override the destination with REALESRGAN_HOME.
+
+set -euo pipefail
+
+URL="https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip"
+DEST="${REALESRGAN_HOME:-$HOME/.local/opt/realesrgan}"
+FORCE=0
+
+case "${1:-}" in
+    --force) FORCE=1 ;;
+    -h|--help)
+        echo "Usage: fetch-realesrgan [--force]"
+        echo "Install pinned Real-ESRGAN ncnn-vulkan to \$REALESRGAN_HOME (default: ~/.local/opt/realesrgan)."
+        exit 0
+        ;;
+    "") ;;
+    *)
+        echo "Error: Unknown argument: $1" >&2
+        exit 1
+        ;;
+esac
+
+MANIFEST="22c2296a39b40cc43ac92615c827ab6d4b60b7142e8cee59f718e3f8e2cdbda9  realesrgan-ncnn-vulkan
+fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc  models/realesrgan-x4plus-anime.bin
+2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4  models/realesrgan-x4plus-anime.param
+713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf  models/realesrgan-x4plus.bin
+35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86  models/realesrgan-x4plus.param"
+
+verify() {
+    [[ -d "$DEST" ]] || return 1
+    (cd "$DEST" && printf '%s\n' "$MANIFEST" | sha256sum -c - >/dev/null 2>&1)
+}
+
+if [[ "$FORCE" -eq 0 ]] && verify; then
+    echo "Real-ESRGAN already installed at $DEST (verified)."
+    exit 0
+fi
+
+if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+    echo "Error: install curl or wget first." >&2
+    exit 1
+fi
+
+TMPDIR_WORK="$(mktemp -d)"
+trap 'rm -rf "$TMPDIR_WORK"' EXIT
+
+echo "Downloading $URL"
+if command -v curl >/dev/null 2>&1; then
+    curl -fL --progress-bar -o "$TMPDIR_WORK/pkg.zip" "$URL"
+else
+    wget -q -O "$TMPDIR_WORK/pkg.zip" "$URL"
+fi
+
+mkdir -p "$TMPDIR_WORK/extracted"
+if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$TMPDIR_WORK/pkg.zip" -d "$TMPDIR_WORK/extracted"
+else
+    python3 -m zipfile -e "$TMPDIR_WORK/pkg.zip" "$TMPDIR_WORK/extracted"
+fi
+
+BIN_SRC="$(find "$TMPDIR_WORK/extracted" -name 'realesrgan-ncnn-vulkan' -type f | head -n 1)"
+if [[ -z "$BIN_SRC" ]]; then
+    echo "Error: binary not found in downloaded archive." >&2
+    exit 1
+fi
+MODELS_SRC="$(dirname "$BIN_SRC")/models"
+if [[ ! -d "$MODELS_SRC" ]]; then
+    echo "Error: models directory not found in downloaded archive." >&2
+    exit 1
+fi
+
+# Replace a legacy stow symlink (~/.local/opt/realesrgan -> repo) with a real dir.
+if [[ -L "$DEST" ]]; then
+    echo "Removing legacy symlink $DEST -> $(readlink "$DEST")"
+    rm "$DEST"
+fi
+
+mkdir -p "$DEST/models"
+install -m 0755 "$BIN_SRC" "$DEST/realesrgan-ncnn-vulkan"
+for model in realesrgan-x4plus-anime.bin realesrgan-x4plus-anime.param \
+             realesrgan-x4plus.bin realesrgan-x4plus.param; do
+    cp "$MODELS_SRC/$model" "$DEST/models/$model"
+done
+
+if ! verify; then
+    echo "Error: downloaded files do not match expected SHA256 hashes; refusing to keep them." >&2
+    rm -rf "$DEST"
+    exit 1
+fi
+
+echo "Installed and verified at $DEST"

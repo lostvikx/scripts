@@ -21,13 +21,22 @@ print_usage() {
     echo "    -h, --help                 Display this help message."
     echo
     echo "Note: This is a wrapper script for realesrgan-ncnn-vulkan program."
+    echo "      The binary and models are resolved from \$REALESRGAN_HOME"
+    echo "      (default: ~/.local/opt/realesrgan); run fetch-realesrgan if missing."
     echo "Tip: Convert 720p x 4 to 1080p by using -s 0.375 value."
     echo
     echo "Support the OG creator of realesrgan: https://github.com/xinntao/Real-ESRGAN"
 }
 
 if [[ "$#" -eq 0 ]]; then
-    print_usage
+    print_usage >&2
+    exit 1
+fi
+
+BIN="${REALESRGAN_HOME:-$HOME/.local/opt/realesrgan}/realesrgan-ncnn-vulkan"
+if [[ ! -x "$BIN" ]]; then
+    echo "Error: realesrgan-ncnn-vulkan not found or not executable at: $BIN" >&2
+    echo "Run fetch-realesrgan to install it." >&2
     exit 1
 fi
 
@@ -37,20 +46,28 @@ images=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -m|--model)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: $1 requires a value ('anime' or 'real')." >&2
+                exit 1
+            fi
             shift
             if [[ "$1" == "anime" || "$1" == "real" ]]; then
                 model="$1"
             else
-                echo "Error: Invalid model. Use 'anime' or 'real'."
+                echo "Error: Invalid model. Use 'anime' or 'real'." >&2
                 exit 1
             fi
             ;;
         -s|--scale)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: $1 requires a value between 0 and 1." >&2
+                exit 1
+            fi
             shift
-            if [[ "$1" =~ ^0?\.[0-9]+$ || "$1" == "1" ]]; then
+            if [[ "$1" =~ ^0?\.[0-9]+$ || "$1" =~ ^1(\.0*)?$ ]]; then
                 scale="$1"
             else
-                echo "Error: Scale must be a float between 0 and 1."
+                echo "Error: Scale must be a float between 0 and 1." >&2
                 exit 1
             fi
             ;;
@@ -59,7 +76,7 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         -*)
-            echo "Error: Unknown option $1"
+            echo "Error: Unknown option $1" >&2
             exit 1
             ;;
         *)
@@ -70,7 +87,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "${#images[@]}" -eq 0 ]]; then
-    echo "Error: No image files provided."
+    echo "Error: No image files provided." >&2
+    exit 1
+fi
+
+if [[ "$scale" != "1" && "$scale" != "1.0" ]] && ! command -v magick >/dev/null 2>&1; then
+    echo "Error: 'magick' (ImageMagick) is not installed (needed for -s scaling)." >&2
     exit 1
 fi
 
@@ -80,26 +102,44 @@ else
     model_name="realesrgan-x4plus"
 fi
 
+failures=0
+
 for image in "${images[@]}"; do
     if [[ ! -f "$image" ]]; then
-        echo "Skipping: $image not found."
+        echo "Skipping: $image not found." >&2
+        failures=$((failures + 1))
         continue
     fi
 
-    file_name="${image%.*}"
-    raw_output="${file_name}_raw.png"
-    output="${file_name}_up.png"
+    dirpath="$(dirname "$image")"
+    filename="$(basename "$image")"
+    base="${filename%.*}"
+    raw_output="$dirpath/${base}_raw.png"
+    output="$dirpath/${base}_up.png"
 
     # Processing image.
     echo "Process: Upscaling $image using model $model_name"
-    ~/.local/opt/realesrgan/realesrgan-ncnn-vulkan -i "$image" -o "$raw_output" -n "$model_name" >/dev/null 2>&1
+    if ! "$BIN" -i "$image" -o "$raw_output" -n "$model_name" >/dev/null; then
+        echo "Error: Upscaling failed for $image" >&2
+        rm -f "$raw_output"
+        failures=$((failures + 1))
+        continue
+    fi
 
-    if awk "BEGIN {exit !($scale < 1)}"; then
-        percent=$(awk "BEGIN { printf \"%.2f\", $scale * 100 }")
+    if awk -v s="$scale" 'BEGIN {exit !(s < 1)}'; then
+        percent="$(awk -v s="$scale" 'BEGIN { printf "%.2f", s * 100 }')"
         echo "Process: Resizing image to ${percent}% of upscaled."
-        magick "$raw_output" -resize "${percent}%" "$output"
+        if ! magick "$raw_output" -resize "${percent}%" "$output"; then
+            echo "Error: Resizing failed for $image" >&2
+            failures=$((failures + 1))
+        fi
         rm -f "$raw_output"
     else
         mv "$raw_output" "$output"
     fi
 done
+
+if [[ "$failures" -gt 0 ]]; then
+    echo "Error: $failures image(s) failed to process." >&2
+    exit 1
+fi
