@@ -5,29 +5,91 @@ set -euo pipefail
 DIR="$HOME/Pictures/Screenshots"
 mkdir -p "$DIR"
 
+# Timestamped filename; add a suffix instead of overwriting within the same second.
 FILE="$DIR/$(date +%Y-%m-%d_%H-%M-%S).png"
+n=1
+while [[ -e "$FILE" ]]; do
+    FILE="$DIR/$(date +%Y-%m-%d_%H-%M-%S)-$n.png"
+    n=$((n + 1))
+done
+
+usage() {
+    echo "Usage: $0 {area|full|copy|save-copy}" >&2
+}
+
+need() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        echo "Error: '$1' is not installed (needed for screenshots on this session)." >&2
+        exit 1
+    fi
+}
+
+session="${XDG_SESSION_TYPE:-}"
+if [[ -z "$session" ]]; then
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+        session="wayland"
+    else
+        session="x11"
+    fi
+fi
+
+# Capture an area into $1, or to stdout if $1 is "-".
+capture_area() {
+    if [[ "$session" == "wayland" ]]; then
+        need grim
+        need slurp
+        local geometry
+        geometry="$(slurp)" || exit 1 # selection cancelled
+        grim -g "$geometry" "$1"
+    else
+        need maim
+        maim --noopengl -s "$1"
+    fi
+}
+
+capture_full() {
+    if [[ "$session" == "wayland" ]]; then
+        need grim
+        grim "$1"
+    else
+        need maim
+        maim --noopengl "$1"
+    fi
+}
 
 case "${1:-area}" in
     area)
-        grim -g "$(slurp)" "$FILE"
+        capture_area "$FILE"
+        notify-send "Screenshot Captured" "Saved to ~/Pictures/Screenshots"
         ;;
     full)
-        grim "$FILE"
+        capture_full "$FILE"
+        notify-send "Screenshot Captured" "Saved to ~/Pictures/Screenshots"
         ;;
     copy)
-        grim -g "$(slurp)" - | wl-copy
-        notify-send "Screenshot copied to clipboard"
-        exit 0
+        if [[ "$session" == "wayland" ]]; then
+            need wl-copy
+            capture_area -
+            notify-send "Screenshot copied to clipboard"
+        else
+            need xclip
+            maim --noopengl -s | xclip -selection clipboard -t image/png
+            notify-send "Screenshot copied to clipboard"
+        fi
         ;;
     save-copy)
-        grim -g "$(slurp)" "$FILE"
-        wl-copy < "$FILE"
+        capture_area "$FILE"
+        if [[ "$session" == "wayland" ]]; then
+            need wl-copy
+            wl-copy < "$FILE"
+        else
+            need xclip
+            xclip -selection clipboard -t image/png < "$FILE"
+        fi
+        notify-send "Screenshot Captured" "Saved and copied to clipboard"
         ;;
     *)
-        echo "Usage: $0 {area|full|copy|save-copy}"
+        usage
         exit 1
         ;;
 esac
-
-#notify-send "Screenshot saved" "$FILE"
-notify-send "Screenshot Captured" "Saved to ~/Pictures/Screenshots"
