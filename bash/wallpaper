@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 
+set -euo pipefail
+
 print_usage() {
     cat << EOF
 Usage: wallpaper [OPTIONS] <image>
 
 Description:
-    Set an image as the wallpaper and optionally change LUT (Look-Up Table).
+    Set an image as the lockscreen/desktop background and optionally
+    change LUT (Look-Up Table).
 
 Options:
     -l, --lutgen [THEME]    Apply a specific theme to the background.
@@ -20,8 +23,8 @@ Examples:
 EOF
 }
 
-if [ "$#" -eq 0 ]; then
-    print_usage
+if [[ $# -eq 0 ]]; then
+    print_usage >&2
     exit 1
 fi
 
@@ -29,14 +32,16 @@ THEME="catppuccin-mocha"  # default theme
 LUTGEN=false
 IMAGE=""
 
-while [[ "$#" -gt 0 ]]; do
+while [[ $# -gt 0 ]]; do
     case "$1" in
         -l|--lutgen)
             LUTGEN=true
-            # Check if there is a following argument and it doesn't start with a hyphen
+            # Take the next argument as the theme only when it is not
+            # the image: `-l nord photo.png` vs `-l photo.png`. The
+            # theme counts only if another argument follows it.
             if [[ $# -gt 2 && "$2" != -* ]]; then
                 THEME="$2"
-                shift # Move past the theme value
+                shift
             fi
             ;;
         -h|--help)
@@ -44,15 +49,15 @@ while [[ "$#" -gt 0 ]]; do
             exit 0
             ;;
         -*)
-            echo "Error: Unknown option $1"
+            echo "Error: Unknown option $1" >&2
             exit 1
             ;;
         *)
-            if [ -z "$IMAGE" ]; then
+            if [[ -z "$IMAGE" ]]; then
                 IMAGE="$1"
             else
-                echo "Error: Too many arguments. Only one image should be provided."
-                print_usage
+                echo "Error: Too many arguments. Only one image should be provided." >&2
+                print_usage >&2
                 exit 1
             fi
             ;;
@@ -60,33 +65,39 @@ while [[ "$#" -gt 0 ]]; do
     shift
 done
 
-REQUIRED_CMDS=("lutgen" "feh" "betterlockscreen")
-
-for CMD in "${REQUIRED_CMDS[@]}"; do
-    if ! command -v "$CMD" > /dev/null 2>&1; then
-        echo "ERROR: Command $CMD does not exists."
-        exit 1
-    fi
-done
-
-if [ -z $IMAGE ]; then
-    echo "ERROR: Image file not found."
+if [[ -z "$IMAGE" ]]; then
+    echo "Error: No image file provided." >&2
     exit 1
 fi
 
-IMG_EXT="${IMAGE##*.}"
-OUT_IMAGE="$HOME/bg_img.$IMG_EXT"
-
-if [ "$LUTGEN" = true ]; then
-    lutgen apply --palette $THEME $IMAGE --output $OUT_IMAGE &> /dev/null
-else
-    cp $IMAGE $OUT_IMAGE
+if [[ ! -f "$IMAGE" ]]; then
+    echo "Error: Image file not found: $IMAGE" >&2
+    exit 1
 fi
 
-betterlockscreen -u $OUT_IMAGE
+if ! command -v betterlockscreen >/dev/null 2>&1; then
+    echo "Error: 'betterlockscreen' is not installed." >&2
+    exit 1
+fi
+
+if [[ "$LUTGEN" == true ]] && ! command -v lutgen >/dev/null 2>&1; then
+    echo "Error: 'lutgen' is not installed (needed for -l/--lutgen)." >&2
+    exit 1
+fi
+
+IMG_NAME="$(basename "$IMAGE")"
+IMG_EXT="${IMG_NAME##*.}"
+if [[ "$IMG_EXT" == "$IMG_NAME" ]]; then
+    IMG_EXT="img"
+fi
+OUT_IMAGE="$HOME/bg_img.$IMG_EXT"
+trap 'rm -f "$OUT_IMAGE"' EXIT
+
+if [[ "$LUTGEN" == true ]]; then
+    lutgen apply --palette "$THEME" "$IMAGE" --output "$OUT_IMAGE"
+else
+    cp "$IMAGE" "$OUT_IMAGE"
+fi
+
+betterlockscreen -u "$OUT_IMAGE"
 betterlockscreen -w
-
-# Option: Use feh.
-#feh $OUT_IMAGE --bg-fill --no-fehbg
-
-rm "$OUT_IMAGE"

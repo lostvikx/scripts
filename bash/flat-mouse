@@ -2,8 +2,14 @@
 
 # Usage: flat-mouse <xinput-id>
 # Example: flat-mouse 10
+# Note: xinput is X11-only; this does not work on Wayland.
 
-ID="$1"
+if ! command -v xinput >/dev/null 2>&1; then
+    echo "Error: 'xinput' is not installed. flat-mouse only works on X11." >&2
+    exit 1
+fi
+
+ID="${1:-}"
 
 # Speed range: -1.0 (slowest) to 1.0 (fastest)
 ACCEL_SPEED="0.0"
