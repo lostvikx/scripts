@@ -14,6 +14,13 @@
 
 set -u
 
+if [[ $# -eq 0 ]]; then
+    echo "Usage: check-crc file1.mkv [file2.mkv ...]" >&2
+    exit 1
+fi
+
+status=0
+
 # Check: rhash on system
 if ! command -v rhash >/dev/null 2>&1; then
     echo "Error: rhash is not installed."
@@ -45,6 +52,7 @@ for file in "$@"; do
 
     if [[ -z "$actual_crc" ]]; then
         echo "[ERROR] Failed to hash: $filename"
+        status=1
         continue
     fi
 
@@ -55,5 +63,8 @@ for file in "$@"; do
         echo "[FAIL] $filename"
         echo "       Expected: $expected_crc"
         echo "       Actual:   $actual_crc"
+        status=1
     fi
 done
+
+exit "$status"

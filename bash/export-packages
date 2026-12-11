@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 
-DATE=$(date +%Y-%m-%d)
+set -euo pipefail
 
-pacman -Qqen > "native-$DATE.txt"
-pacman -Qqem > "foreign-$DATE.txt"
+if ! command -v pacman >/dev/null 2>&1; then
+    echo "Error: 'pacman' is not installed." >&2
+    exit 1
+fi
+
+DATE="$(date +%Y-%m-%d)"
+OUT_DIR="${1:-.}"
+mkdir -p "$OUT_DIR"
+
+pacman -Qqen > "$OUT_DIR/native-$DATE.txt"
+pacman -Qqem > "$OUT_DIR/foreign-$DATE.txt"

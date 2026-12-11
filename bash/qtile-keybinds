@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if ! command -v qtile >/dev/null 2>&1; then
+    echo "Error: 'qtile' is not installed." >&2
+    exit 1
+fi
+
 # Print header first so it doesn't get sorted with the data
 printf "%-15s %-22s %s\n" "Mod" "KeySym" "Desc"
 echo "--------------------------------------------------------------------------------"

@@ -10,10 +10,12 @@ print_usage() {
     echo "    -h, --help        shows this help message."
 }
 
-if [[ "$1" == "--help" || "$1" == "-h" ]]; then
-    print_usage
-    exit 0
-fi
+for arg in "$@"; do
+    if [[ "$arg" == "--help" || "$arg" == "-h" ]]; then
+        print_usage
+        exit 0
+    fi
+done
 
 if [[ "$#" -eq 0 ]]; then
     echo "Error: No files provided."

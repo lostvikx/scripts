@@ -28,12 +28,10 @@ if [[ $count -eq 0 ]]; then
 fi
 
 # Sort sizes
-IFS=$'\n' sorted=($(printf '%s\n' "${sizes[@]}" | sort -n))
-unset IFS
+mapfile -t sorted < <(printf '%s\n' "${sizes[@]}" | sort -n)
 
 min=${sorted[0]}
 max=${sorted[-1]}
-range=$((max - min))
 
 # Mean
 sum=0
@@ -51,14 +49,6 @@ else
     b=${sorted[$((count / 2))]}
     median=$(awk -v a="$a" -v b="$b" 'BEGIN { printf "%.2f", (a+b)/2 }')
 fi
-
-# Mode
-mode=$(
-    printf '%s\n' "${sorted[@]}" |
-    uniq -c |
-    sort -k1,1nr -k2,2n |
-    awk 'NR==1 { print $2 }'
-)
 
 # Standard deviation (population)
 stddev=$(
