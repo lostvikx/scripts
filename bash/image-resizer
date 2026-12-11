@@ -3,20 +3,26 @@
 dimensions="1920x1080"
 
 print_usage() {
-    echo "Usage: image-resize image1 [image2 ...] [OPTIONS]"
+    echo "Usage: image-resizer image1 [image2 ...] [OPTIONS]"
     echo
-    echo "Resize image(s) to the given dimensions."
+    echo "Resize image(s) to the given dimensions (center-crop to exact size)."
     echo
     echo "Arguments:"
     echo "    <image>                          Path to image file."
     echo
     echo "Options:"
-    echo "    -d, --dimensions <string>        Output dimensions for the image."
+    echo "    -d, --dimensions <string>        Output dimensions (WxH)."
     echo "                                     (default: 1920x1080)"
+    echo "    -h, --help                       Show this help."
 }
 
 if [[ "$#" -eq 0 ]]; then
-    print_usage
+    print_usage >&2
+    exit 1
+fi
+
+if ! command -v magick >/dev/null 2>&1; then
+    echo "Error: 'magick' (ImageMagick) is not installed." >&2
     exit 1
 fi
 
@@ -25,15 +31,23 @@ images=()
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
         -d|--dimensions)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: $1 requires a value (e.g. -d 1920x1080)." >&2
+                exit 1
+            fi
             shift
             dimensions="$1"
+            if ! [[ "$dimensions" =~ ^[0-9]+x[0-9]+$ ]]; then
+                echo "Error: Invalid dimensions '$dimensions' (expected WxH, e.g. 1920x1080)." >&2
+                exit 1
+            fi
             ;;
         -h|--help)
             print_usage
             exit 0
             ;;
         -*)
-            echo "Error: Unknown option $1"
+            echo "Error: Unknown option $1" >&2
             exit 1
             ;;
         *)
@@ -44,19 +58,25 @@ while [[ "$#" -gt 0 ]]; do
 done
 
 if [[ "${#images[@]}" -eq 0 ]]; then
-    echo "Error: No image files provided."
+    echo "Error: No image files provided." >&2
     exit 1
 fi
 
 for image in "${images[@]}"; do
     if [[ ! -f "$image" ]]; then
-        echo "Skipping: $image not found."
+        echo "Skipping: $image not found." >&2
         continue
     fi
 
-    file_name="${image%.*}"
-    file_ext="${image##*.}"
-    output="${file_name}_new.${file_ext}"
+    dirpath="$(dirname "$image")"
+    filename="$(basename "$image")"
+    base="${filename%.*}"
+    ext="${filename##*.}"
+    if [[ "$ext" == "$filename" ]]; then
+        output="$dirpath/${base}_new"
+    else
+        output="$dirpath/${base}_new.${ext}"
+    fi
 
     magick "$image" -gravity center -thumbnail "${dimensions}^" -extent "$dimensions" "$output"
 done

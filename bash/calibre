@@ -24,10 +24,30 @@ EOF
 update_calibre() {
     echo "Updating Calibre..."
 
-    wget -nv -O- https://download.calibre-ebook.com/linux-installer.sh |
-        sh /dev/stdin install_dir="$HOME/Applications" isolated=y
+    if ! command -v wget >/dev/null 2>&1; then
+        echo "Error: 'wget' is not installed." >&2
+        return 1
+    fi
 
-    local status=$?
+    # Download first, then run: a failed download must not be piped
+    # into sh (empty input exits 0 and looks like success).
+    local installer
+    installer="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '$installer'" RETURN
+
+    if ! wget -nv -O "$installer" https://download.calibre-ebook.com/linux-installer.sh; then
+        echo "Failed to download the Calibre installer." >&2
+        return 1
+    fi
+
+    if [[ ! -s "$installer" ]]; then
+        echo "Failed to download the Calibre installer (empty file)." >&2
+        return 1
+    fi
+
+    local status=0
+    sh "$installer" install_dir="$HOME/Applications" isolated=y || status=$?
 
     if [[ $status -eq 0 ]]; then
         echo "Calibre updated successfully."
@@ -35,12 +55,13 @@ update_calibre() {
         echo "Failed to update Calibre." >&2
     fi
 
-    exit "$status"
+    return "$status"
 }
 
 case "${1:-}" in
     -u|--update)
         update_calibre
+        exit $?
         ;;
     -h|--help)
         usage
@@ -55,6 +76,7 @@ case "${1:-}" in
 esac
 
 if [[ -x "$CALIBRE" ]]; then
+    mkdir -p "$(dirname "$LOGFILE")"
     exec "$CALIBRE" "$@" >"$LOGFILE" 2>&1 &
 else
     echo "Error: Calibre not found or not executable at:" >&2

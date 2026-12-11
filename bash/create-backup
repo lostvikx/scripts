@@ -1,24 +1,41 @@
 #!/usr/bin/env bash
 
-borg create                                                \
-    --list                                                 \
-    --compression lz4                                      \
-    --exclude-caches                                       \
-    --exclude $HOME/.local                                 \
-    --exclude $HOME/.cache                                 \
-    --exclude $HOME/.var                                   \
-    --exclude $HOME/.mozilla                               \
-    --exclude $HOME/.rustup                                \
-    --exclude $HOME/.npm                                   \
-    --exclude $HOME/.wine                                  \
-    --exclude $HOME/.opencode                              \
-    --exclude $HOME/.cargo                                 \
-    --exclude $HOME/.vscode-oss                            \
-    --exclude $HOME/.bun                                   \
-    --exclude $HOME/Torrents                               \
-    --exclude $HOME/builds                                 \
-    --exclude $HOME/Games/PS2/games                        \
-    --exclude $HOME/Games/Lutris/MagiPacks                 \
-    --exclude $HOME/Games/Lutris/Installs                  \
-    /run/media/vik/backup/backup-arch::{hostname}-{now}    \
-    $HOME
+set -euo pipefail
+
+# borg repository on the external backup disk. Override with
+# BACKUP_REPO if the disk mounts somewhere else (or under another user).
+BACKUP_REPO="${BACKUP_REPO:-/run/media/$USER/backup/backup-arch}"
+
+if ! command -v borg >/dev/null 2>&1; then
+    echo "Error: 'borg' is not installed." >&2
+    exit 1
+fi
+
+if [[ ! -d "$(dirname "$BACKUP_REPO")" ]]; then
+    echo "Error: Backup directory not found: $(dirname "$BACKUP_REPO")" >&2
+    echo "Is the backup disk mounted? Set BACKUP_REPO to override the path." >&2
+    exit 1
+fi
+
+borg create \
+    --list \
+    --compression lz4 \
+    --exclude-caches \
+    --exclude "$HOME/.local" \
+    --exclude "$HOME/.cache" \
+    --exclude "$HOME/.var" \
+    --exclude "$HOME/.mozilla" \
+    --exclude "$HOME/.rustup" \
+    --exclude "$HOME/.npm" \
+    --exclude "$HOME/.wine" \
+    --exclude "$HOME/.opencode" \
+    --exclude "$HOME/.cargo" \
+    --exclude "$HOME/.vscode-oss" \
+    --exclude "$HOME/.bun" \
+    --exclude "$HOME/Torrents" \
+    --exclude "$HOME/builds" \
+    --exclude "$HOME/Games/PS2/games" \
+    --exclude "$HOME/Games/Lutris/MagiPacks" \
+    --exclude "$HOME/Games/Lutris/Installs" \
+    "$BACKUP_REPO::{hostname}-{now}" \
+    "$HOME"

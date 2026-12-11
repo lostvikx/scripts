@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 
 # Script: darken-image
-# Description: Darkens an image using ImageMagick's convert command.
+# Description: Darkens an image using ImageMagick's magick command.
 # Usage: darken-image <image_file> [darkness_percentage]
 # Example: darken-image image.png 50
 
 if [[ $# -lt 1 ]]; then
-    echo "Usage: darken-image <image> [percent]"
-    echo
-    echo "Darkens an image using ImageMagick."
-    echo
-    echo "Arguments:"
-    echo "    image                 Path to image file."
-    echo "    percentage            Darkness level (0-100). Default: 50"
+    echo "Usage: darken-image <image> [percent]" >&2
+    echo >&2
+    echo "Darkens an image using ImageMagick." >&2
+    echo >&2
+    echo "Arguments:" >&2
+    echo "    image                 Path to image file." >&2
+    echo "    percentage            Darkness level (0-100). Default: 50" >&2
     exit 1
 fi
 
@@ -20,12 +20,28 @@ image="$1"
 darkness="${2:-50}"
 
 if [[ ! -f "$image" ]]; then
-    echo "Error: '$image' not found."
+    echo "Error: '$image' not found." >&2
     exit 1
 fi
 
-base="${image%.*}"
-ext="${image##*.}"
-out="${base}_dark${darkness}.${ext}"
+if ! [[ "$darkness" =~ ^[0-9]+$ ]] || [[ "$darkness" -gt 100 ]]; then
+    echo "Error: darkness must be an integer between 0 and 100, got: $darkness" >&2
+    exit 1
+fi
+
+if ! command -v magick >/dev/null 2>&1; then
+    echo "Error: 'magick' (ImageMagick) is not installed." >&2
+    exit 1
+fi
+
+dirpath="$(dirname "$image")"
+filename="$(basename "$image")"
+base="${filename%.*}"
+ext="${filename##*.}"
+if [[ "$ext" == "$filename" ]]; then
+    out="$dirpath/${base}_dark${darkness}"
+else
+    out="$dirpath/${base}_dark${darkness}.${ext}"
+fi
 
 magick "$image" -fill black -colorize "$darkness" "$out"
