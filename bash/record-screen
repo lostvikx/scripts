@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+OUT_DIR="$HOME/Videos/Recordings"
+mkdir -p "$OUT_DIR"
+
+FILENAME="$OUT_DIR/$(date '+%Y-%m-%d_%H-%M-%S').mp4"
+
+# "$@" lets you pass extra flags like -g (region) or -o (monitor) when running the command
+exec wf-recorder --audio --pixel-format yuvj420p --framerate 30 "$@" -f "$FILENAME"
