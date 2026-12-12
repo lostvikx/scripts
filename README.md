@@ -42,8 +42,8 @@ from the example).
 | `fetch-realesrgan` | Download the pinned upstream Real-ESRGAN prebuilt into `~/.local/opt/realesrgan` and SHA256-verify it | `curl` or `wget`, `unzip` or `python3` |
 | `qtile-keybinds` | Print qtile keybindings as a sorted table | `qtile`, `perl` |
 | `random-wallpaper` | Set a random wallpaper from a directory (default `~/Pictures/walls`) | `gsettings` (GNOME), `python3` |
-| `record-screen` | Screen recording to `~/Videos/Recordings` (extra flags like `-g`/`-o` passed through; Ctrl+C to stop) | `wf-recorder` (wlroots Wayland) |
 | `rename-file` | Rename files to the first 16 chars of their SHA256 + extension | coreutils (`sha256sum`) |
+| `screen-record` | Screen recording to `~/Videos/Recordings` (extra flags like `-g`/`-o` passed through; Ctrl+C to stop) | `wf-recorder` (wlroots Wayland) |
 | `update-cli-tools` | Update CLI tools installed outside pacman (`--check` for dry run) | `uv`, `bun`, `rustup`, `cargo`, `browse`, `pi`, `cua-driver` (each optional) |
 | `wallpaper` | Set background/lockscreen image, optional lutgen theme (`-l [theme]`) | `betterlockscreen`, `lutgen` only with `-l` |
 | `yt-thumbnail` | Download a YouTube video thumbnail to `~/Downloads` | `uv` (`requests` via inline deps) |
